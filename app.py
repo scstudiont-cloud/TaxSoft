@@ -19,7 +19,7 @@ st.set_page_config(
     layout="centered",
 )
 
-# CSS thu gọn bảng, tối ưu màn hình dọc trên điện thoại
+# CSS thu gọn bảng, cho phép xuống dòng tên cột trên điện thoại
 st.markdown(
     """
     <style>
@@ -30,27 +30,13 @@ st.markdown(
         padding-right: 0.75rem;
         max-width: 760px;
     }
-    .table-header {
-        font-weight: 700;
-        font-size: 0.85rem;
-        color: #f3f4f6;
-        background-color: #1f2937;
-        padding: 8px 6px;
-        border-radius: 6px 6px 0 0;
-        text-align: center;
-    }
-    .line-total {
-        font-weight: 600;
-        font-size: 0.92rem;
-        padding-top: 0.45rem;
-        text-align: right;
-    }
     .summary-box {
         border: 1px solid #374151;
+        border-top: none;
         border-radius: 0 0 8px 8px;
         padding: 12px 14px;
         background-color: rgba(128, 128, 128, 0.06);
-        margin-top: 6px;
+        margin-top: -16px;
         margin-bottom: 14px;
     }
     .summary-row {
@@ -68,9 +54,14 @@ st.markdown(
         font-size: 1.15rem;
         font-weight: 700;
     }
-    /* Thu gọn khoảng cách giữa các input trên mobile */
-    div[data-testid="stVerticalBlock"] > div {
-        gap: 0.45rem;
+    @media (max-width: 640px) {
+        .stDataEditor, .stDataFrame {
+            font-size: 12px !important;
+        }
+        th, td {
+            white-space: normal !important;
+            word-wrap: break-word !important;
+        }
     }
     </style>
     """,
@@ -143,37 +134,8 @@ if "current_items" not in st.session_state:
     ]
 if "current_bill_id" not in st.session_state:
     st.session_state.current_bill_id = f"HD-{datetime.now().strftime('%Y%m%d-%H%M%S')}"
-
-# ================= CALLBACK CẬP NHẬT TỨC THÌ =================
-def on_item_change(idx):
-    selected_name = st.session_state[f"item_name_{idx}"]
-    st.session_state.current_items[idx]["Món"] = selected_name
-    # Tự động cập nhật đơn giá theo menu ngay lập tức khi đổi món
-    new_price = int(st.session_state.menu.get(selected_name, 0))
-    st.session_state.current_items[idx]["Đơn giá"] = new_price
-    st.session_state[f"item_price_{idx}"] = new_price
-
-def on_qty_change(idx):
-    st.session_state.current_items[idx]["SL"] = float(st.session_state[f"item_qty_{idx}"])
-
-def on_price_change(idx):
-    st.session_state.current_items[idx]["Đơn giá"] = int(st.session_state[f"item_price_{idx}"])
-
-def add_new_row():
-    menu_keys = list(st.session_state.menu.keys())
-    default_item = menu_keys[0]
-    st.session_state.current_items.append({
-        "Món": default_item,
-        "SL": 1.0,
-        "Đơn giá": int(st.session_state.menu[default_item]),
-    })
-
-def delete_row(idx):
-    st.session_state.current_items.pop(idx)
-    # Xóa cache widget key để không bị lệch index khi render lại
-    for k in list(st.session_state.keys()):
-        if k.startswith(("item_name_", "item_qty_", "item_price_")):
-            del st.session_state[k]
+if "editor_version" not in st.session_state:
+    st.session_state.editor_version = 0
 
 # ================= HÀM TẠO PDF =================
 def generate_pdf(bill_info, df_items):
@@ -273,9 +235,7 @@ with st.sidebar:
     if st.button("➕ Tạo hóa đơn mới", use_container_width=True):
         st.session_state.current_bill_id = f"HD-{datetime.now().strftime('%Y%m%d-%H%M%S')}"
         st.session_state.current_items = []
-        for k in list(st.session_state.keys()):
-            if k.startswith(("item_name_", "item_qty_", "item_price_")):
-                del st.session_state[k]
+        st.session_state.editor_version += 1
         st.rerun()
 
     st.subheader("Hóa đơn đã lưu")
@@ -291,14 +251,12 @@ with st.sidebar:
                     loaded_items = []
                     for it in b["items"]:
                         loaded_items.append({
-                            "Món": it.get("Món", it.get("Món hàng", list(st.session_state.menu.keys())[0])),
+                            "Món": it.get("Món", it.get("Món hàng", "")),
                             "SL": float(it.get("SL", it.get("Số lượng", 1.0))),
                             "Đơn giá": int(it.get("Đơn giá", 0)),
                         })
                     st.session_state.current_items = loaded_items
-                    for k in list(st.session_state.keys()):
-                        if k.startswith(("item_name_", "item_qty_", "item_price_")):
-                            del st.session_state[k]
+                    st.session_state.editor_version += 1
                     st.rerun()
             with col_del:
                 if st.button("Xóa bill", use_container_width=True):
@@ -333,75 +291,103 @@ with st.expander("ℹ️ Thông tin quán & khách hàng", expanded=False):
         bill_id = st.text_input("Mã HĐ", value=st.session_state.current_bill_id)
         bill_date = st.text_input("Ngày lập", value=datetime.now().strftime("%d/%m/%Y %H:%M"))
 
-# ================= BẢNG HÓA ĐƠN CẬP NHẬT TỨC THÌ =================
+# ================= BẢNG HÓA ĐƠN (ST.DATA_EDITOR CẬP NHẬT TỨC THÌ) =================
 st.subheader("Chi tiết hóa đơn")
+st.caption("💡 Bấm dấu `+` cuối bảng để thêm dòng mới. Chọn món xong đơn giá & tổng tiền tự nhảy ngay.")
+
 menu_options = list(st.session_state.menu.keys())
+editor_key = f"invoice_editor_{st.session_state.editor_version}"
 
-# Header bảng gọn gàng
-st.markdown('<div class="table-header">Món hàng &nbsp;|&nbsp; SL/Giờ &nbsp;|&nbsp; Đơn giá &nbsp;|&nbsp; Thành tiền</div>', unsafe_allow_html=True)
+# Tạo DataFrame hiển thị
+df_display = (
+    pd.DataFrame(st.session_state.current_items)
+    if st.session_state.current_items
+    else pd.DataFrame(columns=["Món", "SL", "Đơn giá"])
+)
+if not df_display.empty:
+    df_display["SL"] = pd.to_numeric(df_display["SL"], errors="coerce").fillna(1.0)
+    df_display["Đơn giá"] = pd.to_numeric(df_display["Đơn giá"], errors="coerce").fillna(0).astype(int)
+    df_display["Thành tiền"] = (df_display["SL"] * df_display["Đơn giá"]).round().astype(int)
+else:
+    df_display["Thành tiền"] = pd.Series(dtype="int")
 
-calc_rows = []
-for idx, item in enumerate(st.session_state.current_items):
-    # Đảm bảo tên món hợp lệ trong menu
-    if item["Món"] not in menu_options:
-        menu_options.append(item["Món"])
-
-    # Tạo 2 dòng gọn trên mobile: dòng 1 (Chọn món + Xóa), dòng 2 (SL + Đơn giá + Thành tiền)
-    r_top_1, r_top_2 = st.columns([5.5, 1])
-    with r_top_1:
-        st.selectbox(
-            f"Món {idx+1}",
+edited_df = st.data_editor(
+    df_display,
+    num_rows="dynamic",
+    use_container_width=True,
+    hide_index=True,
+    column_config={
+        "Món": st.column_config.SelectboxColumn(
+            "Món",
             options=menu_options,
-            index=menu_options.index(item["Món"]),
-            key=f"item_name_{idx}",
-            on_change=on_item_change,
-            args=(idx,),
-            label_visibility="collapsed",
-        )
-    with r_top_2:
-        st.button("🗑️", key=f"del_{idx}", on_click=delete_row, args=(idx,), use_container_width=True)
-
-    r_bot_1, r_bot_2, r_bot_3 = st.columns([1.4, 2, 2])
-    with r_bot_1:
-        st.number_input(
-            "SL/Giờ",
+            required=False,
+            width="medium",
+        ),
+        "SL": st.column_config.NumberColumn(
+            "SL/\nGiờ",
             min_value=0.1,
             step=0.5,
-            value=float(item["SL"]),
-            key=f"item_qty_{idx}",
-            on_change=on_qty_change,
-            args=(idx,),
+            default=1.0,
             format="%.2f",
-            label_visibility="collapsed",
-        )
-    with r_bot_2:
-        st.number_input(
-            "Đơn giá",
+            width="small",
+        ),
+        "Đơn giá": st.column_config.NumberColumn(
+            "Đơn\ngiá",
             min_value=0,
             step=1000,
-            value=int(item["Đơn giá"]),
-            key=f"item_price_{idx}",
-            on_change=on_price_change,
-            args=(idx,),
-            label_visibility="collapsed",
-        )
-    line_total = int(round(float(item["SL"]) * int(item["Đơn giá"])))
-    with r_bot_3:
-        st.markdown(f'<div class="line-total">{line_total:,} đ</div>', unsafe_allow_html=True)
+            default=0,
+            format="%d",
+            width="small",
+        ),
+        "Thành tiền": st.column_config.NumberColumn(
+            "Thành\ntiền",
+            disabled=True,
+            format="%d",
+            width="small",
+        ),
+    },
+    key=editor_key,
+)
 
-    st.markdown("<hr style='margin: 4px 0; border-color: rgba(128,128,128,0.2);'>", unsafe_allow_html=True)
+# Đọc trực tiếp delta thay đổi từ st.session_state[editor_key] để cập nhật TỨC THÌ & không mất dòng mới
+delta = st.session_state.get(editor_key, {})
+edited_rows = delta.get("edited_rows", {})
+added_rows = delta.get("added_rows", [])
+deleted_rows = delta.get("deleted_rows", [])
 
-    calc_rows.append({
-        "Món": item["Món"],
-        "SL": float(item["SL"]),
-        "Đơn giá": int(item["Đơn giá"]),
-        "Thành tiền": line_total,
-    })
+if edited_rows or added_rows or deleted_rows:
+    items = [dict(x) for x in st.session_state.current_items]
 
-# Nút + thêm dòng mới hiện ngay lập tức
-st.button("➕ Thêm dòng món hàng", on_click=add_new_row, use_container_width=True)
+    # 1. Xử lý sửa dòng hiện có
+    for row_idx, changes in edited_rows.items():
+        if row_idx < len(items):
+            if "Món" in changes and changes["Món"]:
+                items[row_idx]["Món"] = changes["Món"]
+                # Tự động đổi đơn giá theo menu khi chọn món khác
+                items[row_idx]["Đơn giá"] = int(st.session_state.menu.get(changes["Món"], 0))
+            if "SL" in changes and changes["SL"] is not None:
+                items[row_idx]["SL"] = float(changes["SL"])
+            if "Đơn giá" in changes and changes["Đơn giá"] is not None and "Món" not in changes:
+                items[row_idx]["Đơn giá"] = int(changes["Đơn giá"])
 
-calc_df = pd.DataFrame(calc_rows) if calc_rows else pd.DataFrame(columns=["Món", "SL", "Đơn giá", "Thành tiền"])
+    # 2. Xử lý xóa dòng (xóa từ cuối lên để không lệch index)
+    for row_idx in sorted(deleted_rows, reverse=True):
+        if row_idx < len(items):
+            items.pop(row_idx)
+
+    # 3. Xử lý thêm dòng mới (KHÔNG bỏ qua dòng chưa có tên để tránh biến mất)
+    for new_row in added_rows:
+        m_name = new_row.get("Món") or menu_options[0]
+        m_qty = float(new_row.get("SL", 1.0)) if new_row.get("SL") is not None else 1.0
+        if "Đơn giá" in new_row and new_row["Đơn giá"] is not None and int(new_row["Đơn giá"]) > 0:
+            m_price = int(new_row["Đơn giá"])
+        else:
+            m_price = int(st.session_state.menu.get(m_name, 0))
+        items.append({"Món": m_name, "SL": m_qty, "Đơn giá": m_price})
+
+    st.session_state.current_items = items
+    st.session_state.editor_version += 1
+    st.rerun()
 
 # ================= GIẢM GIÁ, THUẾ & TỔNG CỘNG (GỘP SÁT ĐÁY BẢNG) =================
 t_c1, t_c2 = st.columns(2)
@@ -410,7 +396,7 @@ with t_c1:
 with t_c2:
     tax_pct = st.number_input("Thuế (%)", min_value=0.0, max_value=100.0, value=8.0, step=0.5)
 
-subtotal = int(calc_df["Thành tiền"].sum()) if not calc_df.empty else 0
+subtotal = int(df_display["Thành tiền"].sum()) if not df_display.empty else 0
 discount_amt = round(subtotal * discount_pct / 100)
 after_discount = subtotal - discount_amt
 tax_amt = round(after_discount * tax_pct / 100)
@@ -454,7 +440,7 @@ with c_save:
         st.success(f"Đã lưu {bill_id}!")
 
 with c_csv:
-    csv_data = calc_df.to_csv(index=False).encode("utf-8-sig")
+    csv_data = df_display.to_csv(index=False).encode("utf-8-sig")
     st.download_button(
         label="📊 CSV",
         data=csv_data,
@@ -466,7 +452,7 @@ with c_csv:
 with c_xlsx:
     excel_buffer = BytesIO()
     with pd.ExcelWriter(excel_buffer, engine="openpyxl") as writer:
-        calc_df.to_excel(writer, index=False, sheet_name="HoaDon")
+        df_display.to_excel(writer, index=False, sheet_name="HoaDon")
     excel_buffer.seek(0)
     st.download_button(
         label="📗 Excel",
@@ -477,7 +463,7 @@ with c_xlsx:
     )
 
 with c_pdf:
-    pdf_buffer = generate_pdf(bill_info, calc_df)
+    pdf_buffer = generate_pdf(bill_info, df_display)
     st.download_button(
         label="📄 PDF",
         data=pdf_buffer,
