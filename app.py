@@ -293,7 +293,7 @@ with st.expander("ℹ️ Thông tin quán & khách hàng", expanded=False):
 
 # ================= BẢNG HÓA ĐƠN (THU GỌN CHO MÀN HÌNH DỌC ĐIỆN THOẠI) =================
 st.subheader("Chi tiết hóa đơn")
-st.caption("💡 Bấm dấu `+` cuối bảng để thêm dòng mới. Chọn món xong đơn giá & tổng tiền tự nhảy ngay.")
+st.caption("💡 Bấm dấu `+` cuối bảng rồi chọn món trong danh sách. Đơn giá & tổng tiền sẽ tự nhảy ngay.")
 
 menu_options = list(st.session_state.menu.keys())
 editor_key = f"invoice_editor_{st.session_state.editor_version}"
@@ -348,41 +348,48 @@ edited_df = st.data_editor(
     key=editor_key,
 )
 
-# Đọc trực tiếp delta từ st.session_state[editor_key] để cập nhật tức thì & không mất dòng mới
+# Đọc trực tiếp delta từ st.session_state[editor_key] để cập nhật tức thì
 delta = st.session_state.get(editor_key, {})
 edited_rows = delta.get("edited_rows", {})
 added_rows = delta.get("added_rows", [])
 deleted_rows = delta.get("deleted_rows", [])
 
-if edited_rows or added_rows or deleted_rows:
-    items = [dict(x) for x in st.session_state.current_items]
+should_rerun = False
+items = [dict(x) for x in st.session_state.current_items]
 
-    # 1. Sửa dòng hiện có
-    for row_idx, changes in edited_rows.items():
-        if row_idx < len(items):
-            if "Món" in changes and changes["Món"]:
-                items[row_idx]["Món"] = changes["Món"]
-                items[row_idx]["Đơn giá"] = int(st.session_state.menu.get(changes["Món"], 0))
-            if "SL" in changes and changes["SL"] is not None:
-                items[row_idx]["SL"] = float(changes["SL"])
-            if "Đơn giá" in changes and changes["Đơn giá"] is not None and "Món" not in changes:
-                items[row_idx]["Đơn giá"] = int(changes["Đơn giá"])
+# 1. Sửa dòng hiện có
+for row_idx, changes in edited_rows.items():
+    if row_idx < len(items):
+        if "Món" in changes and changes["Món"]:
+            items[row_idx]["Món"] = changes["Món"]
+            items[row_idx]["Đơn giá"] = int(st.session_state.menu.get(changes["Món"], 0))
+            should_rerun = True
+        if "SL" in changes and changes["SL"] is not None:
+            items[row_idx]["SL"] = float(changes["SL"])
+            should_rerun = True
+        if "Đơn giá" in changes and changes["Đơn giá"] is not None and "Món" not in changes:
+            items[row_idx]["Đơn giá"] = int(changes["Đơn giá"])
+            should_rerun = True
 
-    # 2. Xóa dòng (từ cuối lên để không lệch index)
-    for row_idx in sorted(deleted_rows, reverse=True):
-        if row_idx < len(items):
-            items.pop(row_idx)
+# 2. Xóa dòng (từ cuối lên để không lệch index)
+for row_idx in sorted(deleted_rows, reverse=True):
+    if row_idx < len(items):
+        items.pop(row_idx)
+        should_rerun = True
 
-    # 3. Thêm dòng mới
-    for new_row in added_rows:
-        m_name = new_row.get("Món") or menu_options[0]
+# 3. CHỈ thêm dòng mới khi người dùng ĐÃ CHỌN 1 món trong tag list
+for new_row in added_rows:
+    m_name = new_row.get("Món")
+    if m_name:  # Không tự tạo món đầu tiên khi mới bấm dấu +
         m_qty = float(new_row.get("SL", 1.0)) if new_row.get("SL") is not None else 1.0
         if "Đơn giá" in new_row and new_row["Đơn giá"] is not None and int(new_row["Đơn giá"]) > 0:
             m_price = int(new_row["Đơn giá"])
         else:
             m_price = int(st.session_state.menu.get(m_name, 0))
         items.append({"Món": m_name, "SL": m_qty, "Đơn giá": m_price})
+        should_rerun = True
 
+if should_rerun:
     st.session_state.current_items = items
     st.session_state.editor_version += 1
     st.rerun()
