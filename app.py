@@ -19,15 +19,15 @@ st.set_page_config(
     layout="centered",
 )
 
-# CSS thu gọn bảng, cho phép xuống dòng tên cột trên điện thoại
+# CSS thu gọn bảng và viền 2 mép cho màn hình dọc điện thoại
 st.markdown(
     """
     <style>
     .block-container {
-        padding-top: 1.2rem;
+        padding-top: 1rem;
         padding-bottom: 2rem;
-        padding-left: 0.75rem;
-        padding-right: 0.75rem;
+        padding-left: 0.35rem;
+        padding-right: 0.35rem;
         max-width: 760px;
     }
     .summary-box {
@@ -291,14 +291,13 @@ with st.expander("ℹ️ Thông tin quán & khách hàng", expanded=False):
         bill_id = st.text_input("Mã HĐ", value=st.session_state.current_bill_id)
         bill_date = st.text_input("Ngày lập", value=datetime.now().strftime("%d/%m/%Y %H:%M"))
 
-# ================= BẢNG HÓA ĐƠN (ST.DATA_EDITOR CẬP NHẬT TỨC THÌ) =================
+# ================= BẢNG HÓA ĐƠN (THU GỌN CHO MÀN HÌNH DỌC ĐIỆN THOẠI) =================
 st.subheader("Chi tiết hóa đơn")
 st.caption("💡 Bấm dấu `+` cuối bảng để thêm dòng mới. Chọn món xong đơn giá & tổng tiền tự nhảy ngay.")
 
 menu_options = list(st.session_state.menu.keys())
 editor_key = f"invoice_editor_{st.session_state.editor_version}"
 
-# Tạo DataFrame hiển thị
 df_display = (
     pd.DataFrame(st.session_state.current_items)
     if st.session_state.current_items
@@ -321,35 +320,35 @@ edited_df = st.data_editor(
             "Món",
             options=menu_options,
             required=False,
-            width="medium",
+            width=115,
         ),
         "SL": st.column_config.NumberColumn(
-            "SL/\nGiờ",
+            "SL",
             min_value=0.1,
             step=0.5,
             default=1.0,
-            format="%.2f",
-            width="small",
+            format="%.1f",
+            width=50,
         ),
         "Đơn giá": st.column_config.NumberColumn(
-            "Đơn\ngiá",
+            "Giá",
             min_value=0,
             step=1000,
             default=0,
             format="%d",
-            width="small",
+            width=68,
         ),
         "Thành tiền": st.column_config.NumberColumn(
-            "Thành\ntiền",
+            "Tiền",
             disabled=True,
             format="%d",
-            width="small",
+            width=75,
         ),
     },
     key=editor_key,
 )
 
-# Đọc trực tiếp delta thay đổi từ st.session_state[editor_key] để cập nhật TỨC THÌ & không mất dòng mới
+# Đọc trực tiếp delta từ st.session_state[editor_key] để cập nhật tức thì & không mất dòng mới
 delta = st.session_state.get(editor_key, {})
 edited_rows = delta.get("edited_rows", {})
 added_rows = delta.get("added_rows", [])
@@ -358,24 +357,23 @@ deleted_rows = delta.get("deleted_rows", [])
 if edited_rows or added_rows or deleted_rows:
     items = [dict(x) for x in st.session_state.current_items]
 
-    # 1. Xử lý sửa dòng hiện có
+    # 1. Sửa dòng hiện có
     for row_idx, changes in edited_rows.items():
         if row_idx < len(items):
             if "Món" in changes and changes["Món"]:
                 items[row_idx]["Món"] = changes["Món"]
-                # Tự động đổi đơn giá theo menu khi chọn món khác
                 items[row_idx]["Đơn giá"] = int(st.session_state.menu.get(changes["Món"], 0))
             if "SL" in changes and changes["SL"] is not None:
                 items[row_idx]["SL"] = float(changes["SL"])
             if "Đơn giá" in changes and changes["Đơn giá"] is not None and "Món" not in changes:
                 items[row_idx]["Đơn giá"] = int(changes["Đơn giá"])
 
-    # 2. Xử lý xóa dòng (xóa từ cuối lên để không lệch index)
+    # 2. Xóa dòng (từ cuối lên để không lệch index)
     for row_idx in sorted(deleted_rows, reverse=True):
         if row_idx < len(items):
             items.pop(row_idx)
 
-    # 3. Xử lý thêm dòng mới (KHÔNG bỏ qua dòng chưa có tên để tránh biến mất)
+    # 3. Thêm dòng mới
     for new_row in added_rows:
         m_name = new_row.get("Món") or menu_options[0]
         m_qty = float(new_row.get("SL", 1.0)) if new_row.get("SL") is not None else 1.0
