@@ -74,14 +74,55 @@ DEFAULT_ADDRESS = "40 Nguyễn Đình Hoàn, Nghĩa Đô, Hà Nội"
 DEFAULT_PHONE = "0983000593"
 
 DEFAULT_MENU = {
+    # Dịch vụ ca nhạc
     "Hát phòng riêng (giờ)": 350000,
     "Hát cafe chung (bài)": 10000,
-    "Cà phê sữa đá": 35000,
-    "Trà đào cam sả": 45000,
-    "Bia lon": 25000,
-    "Rượu vang": 550000,
-    "Đĩa hạt điều": 60000,
-    "Nước suối": 15000,
+    # Nước trái cây
+    "Nước cam": 50000,
+    "Chanh muối": 40000,
+    "Chanh tươi": 40000,
+    "Chanh leo": 45000,
+    # Nước ép
+    "Ép bưởi": 70000,
+    "Ép ổi": 45000,
+    "Ép lê": 45000,
+    "Ép táo": 45000,
+    "Ép dứa": 45000,
+    # Sinh tố
+    "Sinh tố chanh leo": 45000,
+    "Sinh tố xoài": 45000,
+    "Sinh tố dứa": 45000,
+    "Sinh tố dưa hấu": 45000,
+    "Sinh tố bơ": 60000,
+    # Bia
+    "Bia Heineken": 45000,
+    "Bia Tiger": 40000,
+    # Caffe
+    "Cafe đen": 40000,
+    "Cafe nâu": 40000,
+    "Cacao": 40000,
+    "Lavie": 20000,
+    # Trà
+    "Trà Lipton": 30000,
+    "Trà sữa / Mật ong": 40000,
+    "Trà gừng": 30000,
+    # Sữa chua
+    "Sữa chua đánh đá (lẻ)": 40000,
+    "Sữa chua đánh đá (cà phê, ca cao)": 45000,
+    # Đồ ăn vặt
+    "Bò khô": 100000,
+    "Đậu phộng": 30000,
+    "Bim bim": 20000,
+    "Bim Thái": 30000,
+    "Các loại hạt mix": 40000,
+    "Hướng dương": 40000,
+    # Thuốc lá
+    "Thăng Long cứng": 40000,
+    "Thăng Long mềm": 40000,
+    "Thăng Long dẹt": 40000,
+    "3 số": 70000,
+    "Sài Gòn bạc": 40000,
+    "Sài Gòn bấm": 50000,
 }
 
 # ================= HÀM LƯU / TẢI DỮ LIỆU =================
@@ -380,7 +421,7 @@ for row_idx in sorted(deleted_rows, reverse=True):
 # 3. CHỈ thêm dòng mới khi người dùng ĐÃ CHỌN 1 món trong tag list
 for new_row in added_rows:
     m_name = new_row.get("Món")
-    if m_name:  # Không tự tạo món đầu tiên khi mới bấm dấu +
+    if m_name:
         m_qty = float(new_row.get("SL", 1.0)) if new_row.get("SL") is not None else 1.0
         if "Đơn giá" in new_row and new_row["Đơn giá"] is not None and int(new_row["Đơn giá"]) > 0:
             m_price = int(new_row["Đơn giá"])
